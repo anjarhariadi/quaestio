@@ -9,5 +9,8 @@ wheels/
 # Virtual environments
 .venv
 
+# Environtment variables
+**/.env
+
 **/chroma_db
 **/data
