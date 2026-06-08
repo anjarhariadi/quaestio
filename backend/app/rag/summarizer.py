@@ -1,6 +1,5 @@
 from typing import List
-from app.rag.models import get_llm
-from langchain_ollama import ChatOllama
+from app.rag.models import TaskType, get_llm
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 
@@ -16,7 +15,7 @@ Just give the summary as it is.
 
 Table or text chunk: {element}
 """)
-    model = get_llm(temperature=0.5)
+    model = get_llm(task=TaskType.Chat, temperature=0.5)
     return {"element": lambda x: x} | prompt | model | StrOutputParser()
 
 
@@ -27,7 +26,7 @@ def get_image_summarizer():
             {"type": "image_url", "image_url": {"url": "{image}"}},
         ])
     ])
-    model = get_llm(model="glm-ocr", temperature=0.5)
+    model = get_llm(task=TaskType.Summarize, temperature=0.5)
     return {"image": lambda x: x} | prompt | model | StrOutputParser()
 
 

@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     QDRANT_API_KEY: str | None = None
 
     OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_LLM_MODEL: str = "llama3.2:3b"
+    OLLAMA_SUMMARIZER_MODEL: str = "llava:7b"
+    OLLAMA_EMBEDDING_MODEL: str ="qwen3-embedding:0.6b"
 
     DEBUG: bool = False
     ALLOWED_ORIGINS: str = "http://localhost:3000"

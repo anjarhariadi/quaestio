@@ -1,6 +1,5 @@
 from typing import Dict, Any
-from app.rag.models import get_llm
-from langchain_ollama import ChatOllama
+from app.rag.models import TaskType, get_llm
 from langchain_core.messages import HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
@@ -36,7 +35,7 @@ Question: {question}
 async def query_rag(question: str) -> Dict[str, Any]:
     context = retrieve_with_originals(question)
     prompt = build_prompt(context, question)
-    llm = get_llm()
+    llm = get_llm(task=TaskType.Chat)
     chain = prompt | llm | StrOutputParser()
     response = await chain.ainvoke({})
     return {

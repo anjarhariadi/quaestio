@@ -237,10 +237,9 @@ quaestio/
 │   │   └── rag/
 │   │       ├── ingestion.py    # partition_pdf/docx via Unstructured
 │   │       ├── summarizer.py   # Text/tables: llama3.2, Images: llava
-│   │       ├── embeddings.py   # OllamaEmbeddings(qwen3-embedding:0.6b)
 │   │       ├── retriever.py     # Qdrant + PostgresByteStore (UPDATED)
 │   │       ├── pipeline.py     # Full RAG chain (port from notebook)
-│   │       └── models.py       # Ollama LLM init
+│   │       └── models.py       # Ollama LLM & Embedding init
 │   ├── db/
 │   │   ├── session.py       # SQLAlchemy engine + session
 │   │   └── models/

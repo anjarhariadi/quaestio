@@ -3,7 +3,7 @@ from typing import List, Dict, Any, Tuple
 from app.rag.models import get_embeddings
 from langchain_qdrant import QdrantVectorStore, RetrievalMode
 from langchain_core.documents import Document
-from app.rag.store import SqlByteStore
+from app.db.store import SqlByteStore
 from app.core.config import get_settings
 
 
