@@ -1,22 +1,4 @@
-version: '3.8'
-
 services:
-  ollama:
-    image: ollama/ollama:latest
-    container_name: quaestio_ollama
-    restart: unless-stopped
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama_data:/root/.ollama
-    entrypoint: >
-      sh -c "ollama serve &
-      sleep 5 &&
-      ollama pull llama3.2:3b &&
-      ollama pull llava:7b &&
-      ollama pull qwen3-embedding:0.6b &&
-      wait"
-
   qdrant:
     image: qdrant/qdrant:v1.14.0
     container_name: quaestio_qdrant
@@ -26,6 +8,8 @@ services:
       - "6334:6334"
     volumes:
       - qdrant_data:/qdrant/storage
+    env_file:
+      - .env
     environment:
       - QDRANT__SERVICE__API_KEY=${QDRANT_API_KEY:-}
     healthcheck:
@@ -40,6 +24,8 @@ services:
     restart: unless-stopped
     ports:
       - "5432:5432"
+    env_file:
+      - .env
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-quaestio}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-secure_password_here}
