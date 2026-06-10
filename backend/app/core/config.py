@@ -11,9 +11,6 @@ class Settings(BaseSettings):
     ADMIN_PASSWORD_HASH: str
 
     POSTGRES_URL: str
-    POSTGRES_USER: str = "quaestio"
-    POSTGRES_PASSWORD: str
-    POSTGRES_DB: str = "quaestio"
 
     QDRANT_URL: str = "http://localhost:6333"
     QDRANT_API_KEY: str | None = None
