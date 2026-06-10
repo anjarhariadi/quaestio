@@ -1,3 +1,4 @@
+import json
 import os
 import uuid
 from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks, Query, status
@@ -12,6 +13,14 @@ from app.rag.retriever import add_documents_to_retriever, delete_document_vector
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".doc", ".txt", ".md"}
+
+MAGIC_BYTES = {
+    ".pdf": [b"%PDF"],
+    ".docx": [b"PK\x03\x04"],
+    ".doc": [b"PK\x03\x04", b"\xD0\xCF\x11\xE0"],
+    ".txt": None,
+    ".md": None,
+}
 
 
 async def process_document(doc_id: str, file_path: str, filename: str, db: Session):
@@ -73,6 +82,13 @@ async def upload_document(
             detail=f"File exceeds maximum size of {settings.MAX_FILE_SIZE_MB}MB",
         )
 
+    signatures = MAGIC_BYTES.get(ext)
+    if signatures is not None and not any(contents[:len(sig)] == sig for sig in signatures):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File content does not match expected format.",
+        )
+
     upload_dir = "data/raw"
     os.makedirs(upload_dir, exist_ok=True)
     file_path = f"{upload_dir}/{file.filename}"
@@ -90,7 +106,7 @@ async def upload_document(
 
     background_tasks.add_task(process_document, str(doc.id), file_path, file.filename, db)
 
-    return {"id": str(doc.id), "filename": doc.filename, "status": "processing"}
+    return {"id": str(doc.id), "filename": doc.filename, "status": "processing", "message": "Document uploaded successfully. Ingestion in progress."}
 
 
 @router.get("/")
@@ -110,14 +126,14 @@ async def list_documents(
         "total": total,
         "skip": skip,
         "limit": limit,
-        "items": [
+        "documents": [
             {
                 "id": str(d.id),
                 "filename": d.filename,
                 "status": d.status,
                 "chunk_count": d.chunk_count,
                 "created_at": d.created_at.isoformat() if d.created_at else None,
-                "metadata_json": d.metadata_json,
+                "metadata": json.loads(d.metadata_json) if d.metadata_json else {},
             }
             for d in docs
         ],
@@ -137,10 +153,10 @@ async def delete_document(doc_id: str, db: DbSession, _: CurrentAdmin):
 
     db.delete(doc)
     db.commit()
-    return {"message": "Document deleted"}
+    return {"message": "Document and associated data deleted successfully."}
 
 
-@router.post("/reprocess/{doc_id}")
+@router.post("/reprocess/{doc_id}", status_code=status.HTTP_202_ACCEPTED)
 async def reprocess_document(
     doc_id: str,
     background_tasks: BackgroundTasks,
@@ -165,4 +181,4 @@ async def reprocess_document(
 
     background_tasks.add_task(process_document, doc_id, doc.file_path, doc.filename, db)
 
-    return {"id": doc_id, "filename": doc.filename, "status": "reprocessing"}
+    return {"id": doc_id, "filename": doc.filename, "status": "reprocessing", "message": "Document re-ingestion started."}

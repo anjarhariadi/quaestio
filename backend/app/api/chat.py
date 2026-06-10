@@ -20,7 +20,11 @@ class ChatResponse(BaseModel):
 @router.post("/api/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
     result = await query_rag(request.query)
-    return {"response": result["response"], "session_id": request.session_id}
+    return {
+        "response": result["response"],
+        "session_id": request.session_id,
+        "sources": result.get("sources", []),
+    }
 
 
 from app.core.deps import CurrentAdmin  # noqa: E402

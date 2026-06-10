@@ -27,4 +27,5 @@ async def get_stats(db: DbSession, _: CurrentAdmin):
         "failed_documents": failed,
         "processing_documents": processing,
         "total_chunks": total_chunks,
+        "total_queries": 0,
     }
