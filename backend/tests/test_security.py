@@ -13,6 +13,7 @@ def test_hash_and_verify_password():
 
 def test_create_and_decode_token():
     os.environ["JWT_SECRET_KEY"] = "test_secret_key_32_chars_minimum_12345678"
+    os.environ["ADMIN_PASSWORD_HASH"] = "$2b$12$voe..u/tZ3JbIkhF7poqzOkihAOizoRaaVoXDLswYZKPmfjV073WG"
     os.environ["POSTGRES_URL"] = "postgresql://test:test@localhost:5432/test"
     os.environ["POSTGRES_PASSWORD"] = "test"
 
@@ -30,6 +31,7 @@ def test_create_and_decode_token():
 
 def test_decode_invalid_token():
     os.environ["JWT_SECRET_KEY"] = "test_secret_key_32_chars_minimum_12345678"
+    os.environ["ADMIN_PASSWORD_HASH"] = "$2b$12$voe..u/tZ3JbIkhF7poqzOkihAOizoRaaVoXDLswYZKPmfjV073WG"
     os.environ["POSTGRES_URL"] = "postgresql://test:test@localhost:5432/test"
     os.environ["POSTGRES_PASSWORD"] = "test"
 

@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
 
+    ADMIN_PASSWORD_HASH: str
+
     POSTGRES_URL: str
     POSTGRES_USER: str = "quaestio"
     POSTGRES_PASSWORD: str

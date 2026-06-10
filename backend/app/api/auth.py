@@ -10,7 +10,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 async def login(form_data: OAuth2PasswordRequestForm = Depends()):
     settings = get_settings()
     admin_username = "admin"
-    admin_password_hash = settings.JWT_SECRET_KEY
+    admin_password_hash = settings.ADMIN_PASSWORD_HASH
 
     if form_data.username != admin_username or not verify_password(form_data.password, admin_password_hash):
         raise HTTPException(
@@ -20,4 +20,8 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends()):
         )
 
     access_token = create_access_token(data={"sub": admin_username})
-    return {"access_token": access_token, "token_type": "bearer"}
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+    }

@@ -1,44 +1,86 @@
-from typing import Dict, Any
-from app.rag.models import TaskType, get_llm
+from typing import Dict, Any, List
+from base64 import b64decode
+from langchain_core.documents import Document
+from langchain_core.runnables import RunnableLambda, RunnablePassthrough
 from langchain_core.messages import HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
-from app.rag.retriever import retrieve_with_originals
+from app.rag.models import TaskType, get_llm
+from app.rag.retriever import init_retriever
 
 
-def build_prompt(context: Dict[str, Any], question: str):
+def parse_docs(docs: List[Document]) -> Dict[str, list]:
+    b64 = []
+    text = []
+    for doc in docs:
+        content = doc.page_content
+        try:
+            b64decode(content)
+            b64.append(content)
+        except Exception:
+            text.append(content)
+    return {"images": b64, "texts": text}
+
+
+def build_prompt(kwargs: Dict[str, Any]):
+    docs_by_type = kwargs["context"]
+    user_question = kwargs["question"]
+
     context_text = ""
-    if context["texts"]:
-        for text_element in context["texts"]:
-            context_text += text_element.page_content + "\n\n"
+    if docs_by_type["texts"]:
+        for text_element in docs_by_type["texts"]:
+            context_text += text_element + "\n\n"
 
     prompt_content = [{"type": "text", "text": f"""
 Answer the question based only on the following context, which can include text, tables, and images.
 If the context doesn't contain the answer, say "I don't have enough information to answer this question."
 
 Context: {context_text}
-Question: {question}
+Question: {user_question}
 """}]
 
-    if context["images"]:
-        for image in context["images"]:
+    if docs_by_type["images"]:
+        for image in docs_by_type["images"]:
             prompt_content.append({
                 "type": "image_url",
                 "image_url": {"url": f"data:image/jpeg;base64,{image}"},
             })
 
     return ChatPromptTemplate.from_messages([
-        HumanMessage(content=prompt_content)
+        HumanMessage(content=prompt_content),
     ])
 
 
 async def query_rag(question: str) -> Dict[str, Any]:
-    context = retrieve_with_originals(question)
-    prompt = build_prompt(context, question)
+    retriever = init_retriever()
     llm = get_llm(task=TaskType.Chat)
-    chain = prompt | llm | StrOutputParser()
-    response = await chain.ainvoke({})
+
+    vectorstore = retriever.vectorstore
+    docs_with_scores = vectorstore.similarity_search_with_score(question, k=5)
+
+    chain = (
+        {
+            "context": RunnableLambda(lambda q: retriever.invoke(q)) | RunnableLambda(parse_docs),
+            "question": RunnablePassthrough(),
+        }
+        | RunnableLambda(build_prompt)
+        | llm
+        | StrOutputParser()
+    )
+
+    response = await chain.ainvoke(question)
+
+    sources = [
+        {
+            "content_preview": doc.page_content[:200],
+            "type": doc.metadata.get("type", "text"),
+            "document": doc.metadata.get("filename", "unknown"),
+            "score": round(score, 4),
+        }
+        for doc, score in docs_with_scores
+    ]
+
     return {
         "response": response,
-        "sources": context.get("sources", []),
+        "sources": sources,
     }

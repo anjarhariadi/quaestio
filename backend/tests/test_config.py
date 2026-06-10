@@ -4,6 +4,7 @@ from app.core.config import get_settings
 
 def test_settings_defaults():
     os.environ["JWT_SECRET_KEY"] = "test_secret_key_32_chars_minimum_12345678"
+    os.environ["ADMIN_PASSWORD_HASH"] = "$2b$12$voe..u/tZ3JbIkhF7poqzOkihAOizoRaaVoXDLswYZKPmfjV073WG"
     os.environ["POSTGRES_URL"] = "postgresql://test:test@localhost:5432/test"
     os.environ["POSTGRES_PASSWORD"] = "test"
     settings = get_settings()
@@ -13,3 +14,4 @@ def test_settings_defaults():
     assert settings.OLLAMA_BASE_URL == "http://localhost:11434"
     assert settings.DEBUG is False
     assert isinstance(settings.allowed_origins_list, list)
+    assert settings.ADMIN_PASSWORD_HASH is not None

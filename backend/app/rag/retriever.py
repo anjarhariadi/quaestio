@@ -1,8 +1,10 @@
 import uuid
-from typing import List, Dict, Any, Tuple
-from app.rag.models import get_embeddings
+from typing import List, Dict, Any, Optional
+from app.rag.embeddings import get_embeddings
 from langchain_qdrant import QdrantVectorStore, RetrievalMode
 from langchain_core.documents import Document
+from langchain_classic.retrievers.multi_vector import MultiVectorRetriever
+from langchain_classic.storage._lc_store import create_kv_docstore
 from app.db.store import SqlByteStore
 from app.core.config import get_settings
 
@@ -20,11 +22,13 @@ def init_vectorstore(collection_name: str = "multi_modal_rag"):
 
 def init_retriever(collection_name: str = "multi_modal_rag"):
     vectorstore = init_vectorstore(collection_name)
-    return vectorstore.as_retriever(search_kwargs={"k": 5})
+    byte_store = SqlByteStore(collection_name=f"{collection_name}_docstore")
+    return MultiVectorRetriever(
+        vectorstore=vectorstore,
+        byte_store=byte_store,
+        id_key="doc_id",
+    )
 
-
-def init_byte_store(collection_name: str = "multi_modal_rag"):
-    return SqlByteStore(collection_name=f"{collection_name}_docstore")
 
 async def add_documents_to_retriever(
     texts: List,
@@ -34,85 +38,99 @@ async def add_documents_to_retriever(
     images: List[str] = None,
     image_summaries: List[str] = None,
     collection_name: str = "multi_modal_rag",
+    document_id: Optional[str] = None,
+    filename: Optional[str] = None,
 ) -> Dict[str, Any]:
-    vectorstore = init_vectorstore(collection_name)
-    byte_store = init_byte_store(collection_name)
-    retriever_docs = []
-    byte_entries: List[Tuple[str, bytes]] = []
+    retriever = init_retriever(collection_name)
+    id_key = "doc_id"
+    total_chunks = 0
+
+    base_metadata = {}
+    if document_id:
+        base_metadata["document_id"] = document_id
+    if filename:
+        base_metadata["filename"] = filename
 
     if text_summaries:
         doc_ids = [str(uuid.uuid4()) for _ in texts]
-        for i, summary in enumerate(text_summaries):
-            retriever_docs.append(
-                Document(page_content=summary, metadata={"doc_id": doc_ids[i], "type": "text"})
-            )
-        for i, t in enumerate(texts):
-            byte_entries.append((doc_ids[i], t.text.encode()))
+        summary_texts = [
+            Document(page_content=s, metadata={id_key: doc_ids[i], "type": "text", **base_metadata})
+            for i, s in enumerate(text_summaries)
+        ]
+        text_docs = [Document(page_content=t.text, metadata={"type": "text", **base_metadata}) for t in texts]
+        retriever.vectorstore.add_documents(summary_texts)
+        retriever.docstore.mset(list(zip(doc_ids, text_docs)))
+        total_chunks += len(texts)
 
     if tables and table_summaries:
         table_ids = [str(uuid.uuid4()) for _ in tables]
-        for i, summary in enumerate(table_summaries):
-            retriever_docs.append(
-                Document(page_content=summary, metadata={"doc_id": table_ids[i], "type": "table"})
-            )
-        for i, t in enumerate(tables):
-            byte_entries.append((table_ids[i], str(t).encode()))
+        summary_tables = [
+            Document(page_content=s, metadata={id_key: table_ids[i], "type": "table", **base_metadata})
+            for i, s in enumerate(table_summaries)
+        ]
+        table_docs = [Document(page_content=str(t), metadata={"type": "table", **base_metadata}) for t in tables]
+        retriever.vectorstore.add_documents(summary_tables)
+        retriever.docstore.mset(list(zip(table_ids, table_docs)))
+        total_chunks += len(tables)
 
     if images and image_summaries:
         img_ids = [str(uuid.uuid4()) for _ in images]
-        for i, summary in enumerate(image_summaries):
-            retriever_docs.append(
-                Document(page_content=summary, metadata={"doc_id": img_ids[i], "type": "image"})
-            )
-        for i, img in enumerate(images):
-            byte_entries.append((img_ids[i], img.encode()))
+        summary_img = [
+            Document(page_content=s, metadata={id_key: img_ids[i], "type": "image", **base_metadata})
+            for i, s in enumerate(image_summaries)
+        ]
+        img_docs = [Document(page_content=img, metadata={"type": "image", **base_metadata}) for img in images]
+        retriever.vectorstore.add_documents(summary_img)
+        retriever.docstore.mset(list(zip(img_ids, img_docs)))
+        total_chunks += len(images)
 
-    if retriever_docs:
-        vectorstore.add_documents(retriever_docs)
-    if byte_entries:
-        byte_store.mset(byte_entries)
-
-    return {
-        "total_chunks": len(retriever_docs),
-    }
+    return {"total_chunks": total_chunks}
 
 
-def retrieve_with_originals(
-    query: str,
-    k: int = 5,
-    collection_name: str = "multi_modal_rag",
-) -> Dict[str, Any]:
+def get_vectorstore_client(collection_name: str = "multi_modal_rag"):
     vectorstore = init_vectorstore(collection_name)
-    byte_store = init_byte_store(collection_name)
+    return vectorstore.client
 
-    results = vectorstore.similarity_search(query, k=k)
-    b64_images = []
-    text_docs = []
 
-    for doc in results:
-        doc_id = doc.metadata.get("doc_id")
-        doc_type = doc.metadata.get("type", "text")
-        original = None
-        if doc_id:
-            original_bytes = byte_store.mget([doc_id])
-            if original_bytes and original_bytes[0] is not None:
-                original = original_bytes[0]
+def delete_document_vectors(
+    document_id: str,
+    collection_name: str = "multi_modal_rag",
+):
+    from qdrant_client.http import models as qdrant_models
 
-        if doc_type == "image" and original:
-            b64_images.append(original.decode())
-        elif original:
-            text_docs.append(Document(page_content=original.decode(), metadata=doc.metadata))
-        else:
-            text_docs.append(doc)
+    client = get_vectorstore_client(collection_name)
+    byte_store = SqlByteStore(collection_name=f"{collection_name}_docstore")
+    docstore = create_kv_docstore(byte_store)
+    id_key = "doc_id"
 
-    return {
-        "images": b64_images,
-        "texts": text_docs,
-        "sources": [
-            {
-                "content_preview": doc.page_content[:200],
-                "type": doc.metadata.get("type", "text"),
-            }
-            for doc in results
-        ],
-    }
+    scroll_result = client.scroll(
+        collection_name=collection_name,
+        scroll_filter=qdrant_models.Filter(
+            must=[
+                qdrant_models.FieldCondition(
+                    key="metadata.document_id",
+                    match=qdrant_models.MatchValue(value=document_id),
+                )
+            ]
+        ),
+        limit=10000,
+    )
+    points, _ = scroll_result
+    doc_ids = [p.payload.get("metadata", {}).get(id_key) for p in points if p.payload]
+    doc_ids = [d for d in doc_ids if d]
+
+    if doc_ids:
+        client.delete(
+            collection_name=collection_name,
+            points_selector=qdrant_models.Filter(
+                must=[
+                    qdrant_models.FieldCondition(
+                        key="metadata.document_id",
+                        match=qdrant_models.MatchValue(value=document_id),
+                    )
+                ]
+            ),
+        )
+
+    if doc_ids:
+        docstore.mdelete(doc_ids)

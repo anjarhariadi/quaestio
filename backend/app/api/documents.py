@@ -1,14 +1,17 @@
 import os
 import uuid
-from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks, Query
+from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks, Query, status
 from sqlalchemy.orm import Session
 from app.core.deps import DbSession, CurrentAdmin
+from app.core.config import get_settings
 from app.db.models.document import Document
 from app.rag.ingestion import ingest_document
 from app.rag.summarizer import summarize_texts, summarize_tables, summarize_images
-from app.rag.retriever import add_documents_to_retriever
+from app.rag.retriever import add_documents_to_retriever, delete_document_vectors
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
+
+ALLOWED_EXTENSIONS = {".pdf", ".docx", ".doc", ".txt", ".md"}
 
 
 async def process_document(doc_id: str, file_path: str, filename: str, db: Session):
@@ -32,6 +35,8 @@ async def process_document(doc_id: str, file_path: str, filename: str, db: Sessi
             table_summaries=table_summaries,
             images=images,
             image_summaries=image_summaries,
+            document_id=doc_id,
+            filename=filename,
         )
 
         if doc:
@@ -45,18 +50,34 @@ async def process_document(doc_id: str, file_path: str, filename: str, db: Sessi
         raise
 
 
-@router.post("/upload")
+@router.post("/upload", status_code=status.HTTP_202_ACCEPTED)
 async def upload_document(
     background_tasks: BackgroundTasks,
     db: DbSession,
     _: CurrentAdmin,
     file: UploadFile = File(...),
 ):
+    settings = get_settings()
+
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"File type '{ext}' not allowed. Allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))}",
+        )
+
+    contents = await file.read()
+    if len(contents) > settings.MAX_FILE_SIZE_MB * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"File exceeds maximum size of {settings.MAX_FILE_SIZE_MB}MB",
+        )
+
     upload_dir = "data/raw"
     os.makedirs(upload_dir, exist_ok=True)
     file_path = f"{upload_dir}/{file.filename}"
     with open(file_path, "wb") as f:
-        f.write(await file.read())
+        f.write(contents)
 
     doc = Document(
         filename=file.filename,
@@ -73,11 +94,34 @@ async def upload_document(
 
 
 @router.get("/")
-async def list_documents(db: DbSession, _: CurrentAdmin, status: str = Query(None)):
+async def list_documents(
+    db: DbSession,
+    _: CurrentAdmin,
+    status_filter: str = Query(None, alias="status"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
+):
     query = db.query(Document)
-    if status:
-        query = query.filter(Document.status == status)
-    return [{"id": str(d.id), "filename": d.filename, "status": d.status, "chunk_count": d.chunk_count} for d in query.all()]
+    if status_filter:
+        query = query.filter(Document.status == status_filter)
+    total = query.count()
+    docs = query.order_by(Document.created_at.desc()).offset(skip).limit(limit).all()
+    return {
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+        "items": [
+            {
+                "id": str(d.id),
+                "filename": d.filename,
+                "status": d.status,
+                "chunk_count": d.chunk_count,
+                "created_at": d.created_at.isoformat() if d.created_at else None,
+                "metadata_json": d.metadata_json,
+            }
+            for d in docs
+        ],
+    }
 
 
 @router.delete("/{doc_id}")
@@ -85,6 +129,40 @@ async def delete_document(doc_id: str, db: DbSession, _: CurrentAdmin):
     doc = db.query(Document).filter(Document.id == uuid.UUID(doc_id)).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
+
+    try:
+        delete_document_vectors(document_id=doc_id)
+    except Exception:
+        pass
+
     db.delete(doc)
     db.commit()
     return {"message": "Document deleted"}
+
+
+@router.post("/reprocess/{doc_id}")
+async def reprocess_document(
+    doc_id: str,
+    background_tasks: BackgroundTasks,
+    db: DbSession,
+    _: CurrentAdmin,
+):
+    doc = db.query(Document).filter(Document.id == uuid.UUID(doc_id)).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    if not os.path.exists(doc.file_path):
+        raise HTTPException(status_code=400, detail="Original file not found on disk")
+
+    try:
+        delete_document_vectors(document_id=doc_id)
+    except Exception:
+        pass
+
+    doc.status = "pending"
+    doc.chunk_count = None
+    db.commit()
+
+    background_tasks.add_task(process_document, doc_id, doc.file_path, doc.filename, db)
+
+    return {"id": doc_id, "filename": doc.filename, "status": "reprocessing"}
