@@ -59,7 +59,17 @@ services:
       - ./backend:/app
       - ./backend/data:/app/data
 
+  frontend:
+    build:
+      context: ./frontend-admin
+      dockerfile: Dockerfile
+    container_name: quaestio_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
 volumes:
-  ollama_data:
   qdrant_data:
   pg_data:
