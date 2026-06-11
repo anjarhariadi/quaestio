@@ -1,25 +1,25 @@
-import { Link, Outlet, useNavigate, useLocation } from "react-router-dom"
-import { useAuth } from "@/hooks/useAuth"
-import { Button } from "@/components/ui/button"
+import { Link, Outlet, useNavigate, useLocation } from "react-router-dom";
+import { useAuth } from "@/hooks/useAuth";
+import { Button } from "@/components/ui/button";
 
 const navItems = [
   { to: "/dashboard", label: "Dashboard" },
   { to: "/documents", label: "Documents" },
   { to: "/chat", label: "Chat" },
-]
+];
 
 export function Layout() {
-  const { logout } = useAuth()
-  const navigate = useNavigate()
-  const location = useLocation()
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const handleLogout = () => {
-    logout()
-    navigate("/login")
-  }
+    logout();
+    navigate("/login");
+  };
 
   return (
-    <div className="flex h-screen">
+    <div className="flex h-svh">
       <aside className="flex w-64 flex-col border-r bg-muted/30">
         <div className="flex h-14 items-center border-b px-6 font-semibold text-lg">
           Quaestio
@@ -45,11 +45,9 @@ export function Layout() {
           </Button>
         </div>
       </aside>
-      <main className="flex flex-1 flex-col overflow-auto">
-        <div className="flex-1 p-6">
-          <Outlet />
-        </div>
+      <main className="flex flex-1 h-svh flex-col p-6 overflow-hidden">
+        <Outlet />
       </main>
     </div>
-  )
+  );
 }

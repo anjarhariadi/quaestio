@@ -91,15 +91,32 @@ async def query_rag(question: str) -> Dict[str, Any]:
 
     response = await chain.ainvoke(question)
 
-    sources = [
-        {
+    docstore = retriever.docstore
+    doc_ids = [doc.metadata.get("doc_id") for doc, _ in docs_with_scores]
+    originals = {}
+    if any(doc_ids):
+        valid_ids = [did for did in doc_ids if did]
+        fetched = docstore.mget(valid_ids)
+        for did, orig in zip(valid_ids, fetched):
+            originals[did] = orig
+
+    sources = []
+    for doc, score in docs_with_scores:
+        source = {
             "content_preview": doc.page_content[:200],
             "type": doc.metadata.get("type", "text"),
             "document": doc.metadata.get("filename", "unknown"),
             "score": round(score, 4),
         }
-        for doc, score in docs_with_scores
-    ]
+        if source["type"] == "image":
+            doc_id = doc.metadata.get("doc_id")
+            original = originals.get(doc_id)
+            if original and hasattr(original, 'page_content'):
+                img = original.page_content
+                if isinstance(img, bytes):
+                    img = img.decode("ascii", errors="ignore")
+                source["image_preview"] = img.strip()
+        sources.append(source)
 
     return {
         "response": response,

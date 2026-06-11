@@ -8,6 +8,7 @@ export interface SourceType {
   type: string
   document: string
   score: number
+  image_preview?: string
 }
 
 export interface ChatResponse {

@@ -31,6 +31,18 @@ export function SourcePanel({ sources }: SourcePanelProps) {
             <p className="text-xs text-muted-foreground line-clamp-3">
               {source.content_preview}
             </p>
+            {source.image_preview && source.type === "image" && (
+              <details className="mt-2">
+                <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
+                  Show image
+                </summary>
+                <img
+                  src={`data:image/jpeg;base64,${source.image_preview}`}
+                  alt="Source image"
+                  className="mt-1 max-h-64 w-full rounded border object-contain"
+                />
+              </details>
+            )}
           </CardContent>
         </Card>
       ))}
