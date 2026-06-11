@@ -10,13 +10,26 @@ from app.core.config import get_settings
 
 
 def init_vectorstore(collection_name: str = "multi_modal_rag"):
+    from qdrant_client import QdrantClient
+    from qdrant_client.http.models import VectorParams, Distance
     settings = get_settings()
     embeddings = get_embeddings()
+    client = QdrantClient(
+        url=settings.QDRANT_URL,
+        api_key=settings.QDRANT_API_KEY,
+        check_compatibility=False,
+    )
+    if not client.collection_exists(collection_name):
+        client.create_collection(
+            collection_name=collection_name,
+            vectors_config=VectorParams(size=384, distance=Distance.COSINE),
+        )
     return QdrantVectorStore(
+        client=client,
         collection_name=collection_name,
         embedding=embeddings,
-        url=settings.QDRANT_URL,
         retrieval_mode=RetrievalMode.DENSE,
+        validate_collection_config=False,
     )
 
 

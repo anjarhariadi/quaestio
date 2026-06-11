@@ -14,11 +14,17 @@ def parse_docs(docs: List[Document]) -> Dict[str, list]:
     text = []
     for doc in docs:
         content = doc.page_content
-        try:
-            b64decode(content)
+        doc_type = doc.metadata.get("type")
+        if doc_type == "image":
             b64.append(content)
-        except Exception:
+        elif doc_type in ("text", "table") or doc_type is None:
             text.append(content)
+        else:
+            try:
+                b64decode(content)
+                b64.append(content)
+            except Exception:
+                text.append(content)
     return {"images": b64, "texts": text}
 
 
@@ -41,6 +47,9 @@ Question: {user_question}
 
     if docs_by_type["images"]:
         for image in docs_by_type["images"]:
+            if isinstance(image, bytes):
+                image = image.decode("ascii", errors="ignore")
+            image = image.strip()
             prompt_content.append({
                 "type": "image_url",
                 "image_url": {"url": f"data:image/jpeg;base64,{image}"},
@@ -56,7 +65,19 @@ async def query_rag(question: str) -> Dict[str, Any]:
     llm = get_llm(task=TaskType.Chat)
 
     vectorstore = retriever.vectorstore
-    docs_with_scores = vectorstore.similarity_search_with_score(question, k=5)
+    try:
+        docs_with_scores = vectorstore.similarity_search_with_score(question, k=5)
+    except Exception:
+        return {
+            "response": "No documents have been indexed yet. Upload a document first.",
+            "sources": [],
+        }
+
+    if not docs_with_scores:
+        return {
+            "response": "No documents have been indexed yet. Upload a document first.",
+            "sources": [],
+        }
 
     chain = (
         {

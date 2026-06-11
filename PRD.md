@@ -251,20 +251,48 @@ quaestio/
 │   └── requirements.txt
 ├── frontend-admin/               # Vite + React + TypeScript
 │   ├── src/
-│   │   ├── pages/
-│   │   │   ├── Login.tsx
-│   │   │   ├── Dashboard.tsx
-│   │   │   ├── Documents.tsx
-│   │   │   └── Chat.tsx
-│   │   ├── api/
-│   │   │   ├── client.ts     # Axios wrapper + JWT header
-│   │   │   ├── auth.ts
-│   │   │   ├── documents.ts
-│   │   │   └── chat.ts
+│   │   ├── features/              # Feature-based modules
+│   │   │   ├── auth/
+│   │   │   │   ├── schema/      # Zod schemas + types (DTOs)
+│   │   │   │   ├── components/  # LoginForm (shadcn + react-hook-form)
+│   │   │   │   └── api/         # POST /api/auth/login
+│   │   │   ├── dashboard/
+│   │   │   │   ├── schema/      # Stats response types
+│   │   │   │   ├── components/  # StatsCard, StatsGrid
+│   │   │   │   └── api/         # GET /api/admin/stats
+│   │   │   ├── documents/
+│   │   │   │   ├── schema/      # Document types + upload schema
+│   │   │   │   ├── components/  # UploadZone, DocumentTable, DocumentActions
+│   │   │   │   └── api/         # CRUD document endpoints
+│   │   │   └── chat/
+│   │   │       ├── schema/      # Chat request/response types
+│   │   │       ├── components/  # ChatForm, MessageList, SourcePanel
+│   │   │       └── api/         # POST /api/chat, /api/admin/chat
+│   │   ├── pages/                # Route-level page orchestration
+│   │   │   ├── LoginPage.tsx
+│   │   │   ├── DashboardPage.tsx
+│   │   │   ├── DocumentsPage.tsx
+│   │   │   └── ChatPage.tsx
+│   │   ├── lib/
+│   │   │   └── api-client.ts     # Axios instance + JWT interceptor
+│   │   ├── components/           # Shared app components
+│   │   │   ├── ui/              # shadcn/ui primitives
+│   │   │   ├── Layout.tsx       # App shell (sidebar/header)
+│   │   │   └── ProtectedRoute.tsx
 │   │   ├── hooks/
-│   │   └── App.tsx
+│   │   │   └── useAuth.ts
+│   │   ├── context/
+│   │   │   └── AuthContext.tsx
+│   │   ├── router.tsx            # Central route definitions
+│   │   ├── App.tsx
+│   │   ├── main.tsx
+│   │   └── index.css
+│   ├── components.json           # shadcn/ui configuration
 │   ├── package.json
-│   └── vite.config.ts
+│   ├── vite.config.ts
+│   ├── tsconfig.json
+│   ├── tailwind.config.ts
+│   └── postcss.config.js
 ├── docker-compose.yml           # Ollama + Qdrant + Postgres + Backend + Frontend
 ├── .env
 └── PRD.md
@@ -379,16 +407,17 @@ Return response + source attribution
 
 ### Frontend (Admin)
 
-| Component         | Technology             | Version | Purpose                           |
-| ----------------- | ---------------------- | ------- | --------------------------------- |
-| **Framework**     | React                  | ^18     | UI library                        |
-| **Build Tool**    | Vite                   | ^5      | Fast dev server and build         |
-| **Language**      | TypeScript             | ^5      | Type safety                       |
-| **Routing**       | React Router           | ^6      | Page navigation                   |
-| **HTTP Client**   | Axios                  | ^1.6    | API requests with JWT interceptor |
-| **Styling**       | Tailwind CSS           | ^3.4    | Utility-first CSS                 |
-| **UI Components** | shadcn/ui (optional)   | ^0.8    | Pre-built accessible components   |
-| **State/Data**    | React Query (TanStack) | ^5      | Data fetching and caching         |
+| Component              | Technology                     | Version | Purpose                                    |
+| ---------------------- | ------------------------------ | ------- | ------------------------------------------ |
+| **Framework**          | React                          | ^18     | UI library                                 |
+| **Build Tool**         | Vite                           | ^5      | Fast dev server and build                  |
+| **Language**           | TypeScript                     | ^5      | Type safety                                |
+| **Routing**            | React Router                   | ^6      | Page navigation                            |
+| **HTTP Client**        | Axios                          | ^1.6    | API requests with JWT interceptor          |
+| **Form Handling**      | react-hook-form + zod          | ^7 / ^3 | Performant forms with schema validation    |
+| **Styling**            | Tailwind CSS                   | ^3.4    | Utility-first CSS                          |
+| **UI Components**      | shadcn/ui                      | ^0.8    | Pre-built accessible components (Field, Input, etc.) |
+| **State/Data**         | React Query (TanStack)         | ^5      | Server state fetching and caching          |
 
 ### Infrastructure (Docker)
 
@@ -777,15 +806,18 @@ The MVP is successful when an admin can upload a company PDF, wait for processin
 
 **Deliverables:**
 
-- ✅ Vite + React + TypeScript project scaffold
-- ✅ Axios client with JWT interceptor (`api/client.ts`)
-- ✅ Login page with error handling
-- ✅ Dashboard page (stats cards: docs, chunks, queries)
-- ✅ Documents page (upload zone, table with status, delete/reprocess actions)
-- ✅ Chat preview page (message history, toggle source attribution)
-- ✅ React Query for data fetching
-- ✅ Tailwind CSS styling (or shadcn/ui components)
-- ✅ Protected routes (redirect to login if no token)
+- ✅ Vite + React + TypeScript project scaffold with shadcn/ui
+- ✅ Feature-based folder structure (`features/auth/`, `features/dashboard/`, `features/documents/`, `features/chat/`)
+- ✅ Each feature owns its own `schema/` (zod DTOs), `components/` (forms, displays), and `api/` (API calls)
+- ✅ Shared `lib/api-client.ts` — Axios instance with JWT interceptor
+- ✅ Login page (`LoginPage.tsx`) with shadcn form + react-hook-form + zod validation
+- ✅ Dashboard page (`DashboardPage.tsx`) with stats cards
+- ✅ Documents page (`DocumentsPage.tsx`) with drag-and-drop upload zone + document table with status/actions
+- ✅ Chat preview page (`ChatPage.tsx`) with message list + source attribution panel
+- ✅ Auth context (`AuthContext.tsx`) for token storage in localStorage
+- ✅ Protected route wrapper for authenticated pages
+- ✅ Centralized router (`router.tsx`) with React Router v6
+- ✅ React Query for server state fetching and caching
 
 **Validation Criteria:**
 
