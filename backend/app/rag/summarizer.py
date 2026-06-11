@@ -30,18 +30,18 @@ def get_image_summarizer():
     return {"image": lambda x: x} | prompt | model | StrOutputParser()
 
 
-async def summarize_texts(texts: List[str], max_concurrency: int = 3) -> List[str]:
+def summarize_texts(texts: List[str], max_concurrency: int = 3) -> List[str]:
     chain = get_text_summarizer()
-    return await chain.abatch(texts, {"max_concurrency": max_concurrency})
+    return chain.batch(texts, {"max_concurrency": max_concurrency})
 
 
-async def summarize_tables(tables: List, max_concurrency: int = 3) -> List[str]:
+def summarize_tables(tables: List, max_concurrency: int = 3) -> List[str]:
     table_html = [t.metadata.text_as_html for t in tables if hasattr(t.metadata, 'text_as_html')]
     chain = get_text_summarizer()
-    return await chain.abatch(table_html, {"max_concurrency": max_concurrency})
+    return chain.batch(table_html, {"max_concurrency": max_concurrency})
 
 
-async def summarize_images(images: List[str], max_concurrency: int = 3) -> List[str]:
+def summarize_images(images: List[str], max_concurrency: int = 3) -> List[str]:
     chain = get_image_summarizer()
     image_urls = [f"data:image/jpeg;base64,{img}" for img in images]
-    return await chain.abatch(image_urls, {"max_concurrency": max_concurrency})
+    return chain.batch(image_urls, {"max_concurrency": max_concurrency})

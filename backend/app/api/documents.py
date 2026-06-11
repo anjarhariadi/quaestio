@@ -1,14 +1,20 @@
 import json
+import logging
 import os
 import uuid
 from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks, Query, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import sessionmaker
 from app.core.deps import DbSession, CurrentAdmin
 from app.core.config import get_settings
 from app.db.models.document import Document
+from app.db.session import engine
 from app.rag.ingestion import ingest_document
 from app.rag.summarizer import summarize_texts, summarize_tables, summarize_images
 from app.rag.retriever import add_documents_to_retriever, delete_document_vectors
+
+logger = logging.getLogger(__name__)
+
+background_session_factory = sessionmaker(bind=engine)
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
@@ -23,7 +29,8 @@ MAGIC_BYTES = {
 }
 
 
-async def process_document(doc_id: str, file_path: str, filename: str, db: Session):
+def process_document(doc_id: str, file_path: str, filename: str):
+    db = background_session_factory()
     try:
         doc = db.query(Document).filter(Document.id == uuid.UUID(doc_id)).first()
         if doc:
@@ -33,11 +40,11 @@ async def process_document(doc_id: str, file_path: str, filename: str, db: Sessi
         result = ingest_document(file_path)
         texts, tables, images = result["texts"], result["tables"], result["images"]
 
-        text_summaries = await summarize_texts([t.text for t in texts])
-        table_summaries = await summarize_tables(tables) if tables else []
-        image_summaries = await summarize_images(images) if images else []
+        text_summaries = summarize_texts([t.text for t in texts])
+        table_summaries = summarize_tables(tables) if tables else []
+        image_summaries = summarize_images(images) if images else []
 
-        stats = await add_documents_to_retriever(
+        stats = add_documents_to_retriever(
             texts=texts,
             text_summaries=text_summaries,
             tables=tables,
@@ -52,11 +59,17 @@ async def process_document(doc_id: str, file_path: str, filename: str, db: Sessi
             doc.status = "ready"
             doc.chunk_count = str(stats.get("total_chunks", 0))
             db.commit()
-    except Exception as e:
+    except Exception:
+        logger.exception("Document processing failed for %s (%s)", filename, doc_id)
         if doc:
-            doc.status = "failed"
-            db.commit()
+            try:
+                doc.status = "failed"
+                db.commit()
+            except Exception:
+                logger.exception("Failed to update document status to failed")
         raise
+    finally:
+        db.close()
 
 
 @router.post("/upload", status_code=status.HTTP_202_ACCEPTED)
@@ -104,7 +117,7 @@ async def upload_document(
     db.commit()
     db.refresh(doc)
 
-    background_tasks.add_task(process_document, str(doc.id), file_path, file.filename, db)
+    background_tasks.add_task(process_document, str(doc.id), file_path, file.filename)
 
     return {"id": str(doc.id), "filename": doc.filename, "status": "processing", "message": "Document uploaded successfully. Ingestion in progress."}
 
@@ -145,6 +158,8 @@ async def delete_document(doc_id: str, db: DbSession, _: CurrentAdmin):
     doc = db.query(Document).filter(Document.id == uuid.UUID(doc_id)).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
+    if doc.status == "processing":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot delete a document while it is being processed")
 
     try:
         delete_document_vectors(document_id=doc_id)
@@ -167,6 +182,8 @@ async def reprocess_document(
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
+    if doc.status == "processing":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot reprocess a document while it is being processed")
     if not os.path.exists(doc.file_path):
         raise HTTPException(status_code=400, detail="Original file not found on disk")
 
@@ -179,6 +196,6 @@ async def reprocess_document(
     doc.chunk_count = None
     db.commit()
 
-    background_tasks.add_task(process_document, doc_id, doc.file_path, doc.filename, db)
+    background_tasks.add_task(process_document, doc_id, doc.file_path, doc.filename)
 
     return {"id": doc_id, "filename": doc.filename, "status": "reprocessing", "message": "Document re-ingestion started."}

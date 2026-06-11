@@ -43,7 +43,7 @@ def init_retriever(collection_name: str = "multi_modal_rag"):
     )
 
 
-async def add_documents_to_retriever(
+def add_documents_to_retriever(
     texts: List,
     text_summaries: List[str],
     tables: List = None,
