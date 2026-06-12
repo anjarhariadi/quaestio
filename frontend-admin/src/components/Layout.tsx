@@ -20,7 +20,7 @@ export function Layout() {
 
   return (
     <div className="flex h-svh">
-      <aside className="flex w-64 flex-col border-r bg-muted/30">
+      <aside className="hidden w-64 flex-col border-r bg-muted/30">
         <div className="flex h-14 items-center border-b px-6 font-semibold text-lg">
           Quaestio
         </div>

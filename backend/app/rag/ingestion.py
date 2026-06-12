@@ -29,10 +29,13 @@ def ingest_document(file_path: str) -> Dict[str, Any]:
             chunk_type = str(type(chunk))
             if "Table" in chunk_type:
                 tables.append(chunk)
-            elif "Image" in chunk_type:
-                images.append(chunk.metadata.image_base64 if hasattr(chunk.metadata, 'image_base64') else None)
-            elif "CompositeElement" in chunk_type:
+
+            if "CompositeElement" in chunk_type:
                 texts.append(chunk)
+                chunk_els = chunk.metadata.orig_elements
+                for el in chunk_els:
+                    if "Image" in str(type(el)):
+                        images.append(el.metadata.image_base64)
 
     elif ext in [".docx", ".doc"]:
         chunks = partition_docx(
@@ -53,6 +56,6 @@ def ingest_document(file_path: str) -> Dict[str, Any]:
     return {
         "texts": texts,
         "tables": tables,
-        "images": [img for img in images if img],
+        "images": [img for img in images],
         "source": path.name,
     }
