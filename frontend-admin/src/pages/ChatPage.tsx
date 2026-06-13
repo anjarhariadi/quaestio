@@ -6,6 +6,7 @@ import { ChatForm } from "@/features/chat/components/ChatForm";
 import { MessageList } from "@/features/chat/components/MessageList";
 import { SourcePanel } from "@/features/chat/components/SourcePanel";
 import { useState } from "react";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface Message {
   role: "user" | "assistant";
@@ -45,23 +46,23 @@ export function ChatPage() {
   };
 
   return (
-    <div className="flex flex-1 gap-6 overflow-auto">
-      <div className="flex-1 h-[calc(100%-48px)] space-y-2">
-        <div className=" h-fit ">
-          <h1 className="text-2xl font-bold">Chat</h1>
+    <div className="flex h-full gap-3">
+      <div className="flex flex-col h-full rounded-lg border w-full">
+        <div className="flex-1 min-h-0">
+          <ScrollArea className=" h-full">
+            <MessageList messages={messages} />
+            <div ref={bottomRef} />
+          </ScrollArea>
         </div>
-        <div className="flex flex-col h-full rounded-lg border">
-          <MessageList messages={messages} />
-          <div ref={bottomRef} />
-          <div className="border-t p-4">
-            <ChatForm onResponse={handleResponse} />
-          </div>
+
+        <div className="border-t p-4">
+          <ChatForm onResponse={handleResponse} />
         </div>
       </div>
       {sources.length > 0 && (
-        <div className="w-80 shrink-0">
+        <ScrollArea className="w-80 shrink-0 h-full">
           <SourcePanel sources={sources} />
-        </div>
+        </ScrollArea>
       )}
     </div>
   );
