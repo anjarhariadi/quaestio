@@ -1,9 +1,11 @@
+from functools import lru_cache
 from typing import List
 from app.rag.models import TaskType, get_llm
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 
 
+@lru_cache(maxsize=2)
 def get_text_summarizer():
     prompt = ChatPromptTemplate.from_template("""
 You are an assistant tasked with summarizing tables and text.
@@ -16,9 +18,10 @@ Just give the summary as it is.
 Table or text chunk: {element}
 """)
     model = get_llm(task=TaskType.Chat, temperature=0.5)
-    return {"element": lambda x: x} | prompt | model | StrOutputParser()
+    return prompt | model | StrOutputParser()
 
 
+@lru_cache(maxsize=2)
 def get_image_summarizer():
     prompt = ChatPromptTemplate.from_messages([
         ("user", [
@@ -27,7 +30,7 @@ def get_image_summarizer():
         ])
     ])
     model = get_llm(task=TaskType.Summarize, temperature=0.5)
-    return {"image": lambda x: x} | prompt | model | StrOutputParser()
+    return prompt | model | StrOutputParser()
 
 
 def summarize_texts(texts: List[str], max_concurrency: int = 3) -> List[str]:

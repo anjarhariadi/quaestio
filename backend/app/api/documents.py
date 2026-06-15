@@ -3,10 +3,10 @@ import logging
 import os
 import uuid
 from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks, Query, status
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import sessionmaker, Session
 from app.core.deps import DbSession, CurrentAdmin
 from app.core.config import get_settings
-from app.db.models.document import Document
+from app.db.models.document import Document, DocumentStatus
 from app.db.session import engine
 from app.rag.ingestion import ingest_document
 from app.rag.summarizer import summarize_texts, summarize_tables, summarize_images
@@ -29,12 +29,34 @@ MAGIC_BYTES = {
 }
 
 
+def get_document_or_404(db: Session, doc_id: str) -> Document:
+    doc = db.query(Document).filter(Document.id == uuid.UUID(doc_id)).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return doc
+
+
+def check_not_processing(doc: Document):
+    if doc.status == DocumentStatus.PROCESSING.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot perform this action while the document is being processed",
+        )
+
+
+def delete_document_vectors_safe(document_id: str):
+    try:
+        delete_document_vectors(document_id=document_id)
+    except Exception:
+        logger.exception("Failed to delete vectors for document %s", document_id)
+
+
 def process_document(doc_id: str, file_path: str, filename: str):
     db = background_session_factory()
     try:
         doc = db.query(Document).filter(Document.id == uuid.UUID(doc_id)).first()
         if doc:
-            doc.status = "processing"
+            doc.status = DocumentStatus.PROCESSING.value
             db.commit()
 
         result = ingest_document(file_path)
@@ -43,6 +65,8 @@ def process_document(doc_id: str, file_path: str, filename: str):
         text_summaries = summarize_texts([t.text for t in texts])
         table_summaries = summarize_tables(tables) if tables else []
         image_summaries = summarize_images(images) if images else []
+
+        logger.debug("All summaries for document %s success!", doc_id)
 
         stats = add_documents_to_retriever(
             texts=texts,
@@ -56,14 +80,14 @@ def process_document(doc_id: str, file_path: str, filename: str):
         )
 
         if doc:
-            doc.status = "ready"
-            doc.chunk_count = str(stats.get("total_chunks", 0))
+            doc.status = DocumentStatus.READY.value
+            doc.chunk_count = int(stats.get("total_chunks", 0))
             db.commit()
     except Exception:
         logger.exception("Document processing failed for %s (%s)", filename, doc_id)
         if doc:
             try:
-                doc.status = "failed"
+                doc.status = DocumentStatus.FAILED.value
                 db.commit()
             except Exception:
                 logger.exception("Failed to update document status to failed")
@@ -104,14 +128,15 @@ async def upload_document(
 
     upload_dir = "data/raw"
     os.makedirs(upload_dir, exist_ok=True)
-    file_path = f"{upload_dir}/{file.filename}"
+    safe_filename = f"{uuid.uuid4().hex}_{file.filename}"
+    file_path = f"{upload_dir}/{safe_filename}"
     with open(file_path, "wb") as f:
         f.write(contents)
 
     doc = Document(
         filename=file.filename,
         file_path=file_path,
-        status="uploaded",
+        status=DocumentStatus.UPLOADED.value,
     )
     db.add(doc)
     db.commit()
@@ -155,17 +180,9 @@ async def list_documents(
 
 @router.delete("/{doc_id}")
 async def delete_document(doc_id: str, db: DbSession, _: CurrentAdmin):
-    doc = db.query(Document).filter(Document.id == uuid.UUID(doc_id)).first()
-    if not doc:
-        raise HTTPException(status_code=404, detail="Document not found")
-    if doc.status == "processing":
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot delete a document while it is being processed")
-
-    try:
-        delete_document_vectors(document_id=doc_id)
-    except Exception:
-        pass
-
+    doc = get_document_or_404(db, doc_id)
+    check_not_processing(doc)
+    delete_document_vectors_safe(document_id=doc_id)
     db.delete(doc)
     db.commit()
     return {"message": "Document and associated data deleted successfully."}
@@ -178,24 +195,13 @@ async def reprocess_document(
     db: DbSession,
     _: CurrentAdmin,
 ):
-    doc = db.query(Document).filter(Document.id == uuid.UUID(doc_id)).first()
-    if not doc:
-        raise HTTPException(status_code=404, detail="Document not found")
-
-    if doc.status == "processing":
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot reprocess a document while it is being processed")
+    doc = get_document_or_404(db, doc_id)
+    check_not_processing(doc)
     if not os.path.exists(doc.file_path):
         raise HTTPException(status_code=400, detail="Original file not found on disk")
-
-    try:
-        delete_document_vectors(document_id=doc_id)
-    except Exception:
-        pass
-
-    doc.status = "pending"
+    delete_document_vectors_safe(document_id=doc_id)
+    doc.status = DocumentStatus.PENDING.value
     doc.chunk_count = None
     db.commit()
-
     background_tasks.add_task(process_document, doc_id, doc.file_path, doc.filename)
-
     return {"id": doc_id, "filename": doc.filename, "status": "reprocessing", "message": "Document re-ingestion started."}

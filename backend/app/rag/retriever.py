@@ -1,4 +1,5 @@
 import uuid
+from functools import lru_cache
 from typing import List, Dict, Any, Optional
 from app.rag.embeddings import get_embeddings
 from langchain_qdrant import QdrantVectorStore, RetrievalMode
@@ -9,6 +10,7 @@ from app.db.store import SqlByteStore
 from app.core.config import get_settings
 
 
+@lru_cache(maxsize=1)
 def init_vectorstore(collection_name: str = "multi_modal_rag"):
     from qdrant_client import QdrantClient
     from qdrant_client.http.models import VectorParams, Distance
@@ -22,7 +24,7 @@ def init_vectorstore(collection_name: str = "multi_modal_rag"):
     if not client.collection_exists(collection_name):
         client.create_collection(
             collection_name=collection_name,
-            vectors_config=VectorParams(size=384, distance=Distance.COSINE),
+            vectors_config=VectorParams(size=settings.EMBEDDING_DIMENSION, distance=Distance.COSINE),
         )
     return QdrantVectorStore(
         client=client,
@@ -33,6 +35,7 @@ def init_vectorstore(collection_name: str = "multi_modal_rag"):
     )
 
 
+@lru_cache(maxsize=1)
 def init_retriever(collection_name: str = "multi_modal_rag"):
     vectorstore = init_vectorstore(collection_name)
     byte_store = SqlByteStore(collection_name=f"{collection_name}_docstore")

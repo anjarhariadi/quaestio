@@ -27,20 +27,24 @@ class SqlByteStore(ByteStore):
     def mset(self, key_value_pairs: List[Tuple[str, bytes]]):
         session = self._get_session()
         try:
-            for key, value in key_value_pairs:
-                entry = session.query(DocStoreEntry).filter(
-                    DocStoreEntry.key == key,
+            keys = [kv[0] for kv in key_value_pairs]
+            existing = {
+                row.key
+                for row in session.query(DocStoreEntry.key).filter(
+                    DocStoreEntry.key.in_(keys),
                     DocStoreEntry.collection == self.collection,
-                ).first()
-                if entry:
-                    entry.value = value
+                ).all()
+            }
+            for key, value in key_value_pairs:
+                if key in existing:
+                    session.query(DocStoreEntry).filter(
+                        DocStoreEntry.key == key,
+                        DocStoreEntry.collection == self.collection,
+                    ).update({"value": value})
                 else:
-                    entry = DocStoreEntry(
-                        key=key,
-                        value=value,
-                        collection=self.collection,
-                    )
-                    session.add(entry)
+                    session.add(DocStoreEntry(
+                        key=key, value=value, collection=self.collection,
+                    ))
             session.commit()
         except Exception:
             session.rollback()
@@ -70,7 +74,7 @@ class SqlByteStore(ByteStore):
             )
             if prefix:
                 query = query.filter(DocStoreEntry.key.startswith(prefix))
-            for (key,) in query.all():
+            for (key,) in query.yield_per(100):
                 yield key
         finally:
             session.close()

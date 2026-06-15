@@ -1,0 +1,17 @@
+__pycache__
+*.py[cod]
+*.egg-info
+.venv
+.git
+.gitignore
+.env
+.env.*
+data/
+node_modules/
+dist/
+build/
+.agents/
+*.md
+Dockerfile
+docker-compose.yml
+Makefile

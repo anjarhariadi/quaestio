@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     OLLAMA_SUMMARIZER_MODEL: str = "llava:7b"
     OLLAMA_EMBEDDING_MODEL: str ="qwen3-embedding:0.6b"
 
+    EMBEDDING_DIMENSION: int = 384
+    ADMIN_USERNAME: str = "admin"
+
     DEBUG: bool = False
     ALLOWED_ORIGINS: str = "http://localhost:3000"
     MAX_FILE_SIZE_MB: int = 50

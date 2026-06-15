@@ -1,17 +1,28 @@
+import logging
 from fastapi import APIRouter
+from sqlalchemy import func
 from app.core.deps import CurrentAdmin, DbSession
-from app.db.models.document import Document
+from app.db.models.document import Document, DocumentStatus
 from app.rag.retriever import get_vectorstore_client
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
 @router.get("/stats")
 async def get_stats(db: DbSession, _: CurrentAdmin):
-    total = db.query(Document).count()
-    ready = db.query(Document).filter(Document.status == "ready").count()
-    failed = db.query(Document).filter(Document.status == "failed").count()
-    processing = db.query(Document).filter(Document.status == "processing").count()
+    counts = (
+        db.query(Document.status, func.count(Document.id))
+        .group_by(Document.status)
+        .all()
+    )
+    count_map = {status: count for status, count in counts}
+
+    total = sum(count_map.values())
+    ready = count_map.get(DocumentStatus.READY.value, 0)
+    failed = count_map.get(DocumentStatus.FAILED.value, 0)
+    processing = count_map.get(DocumentStatus.PROCESSING.value, 0)
 
     total_chunks = 0
     try:
@@ -19,7 +30,7 @@ async def get_stats(db: DbSession, _: CurrentAdmin):
         collection_info = client.get_collection("multi_modal_rag")
         total_chunks = collection_info.points_count
     except Exception:
-        pass
+        logger.warning("Could not fetch vector store stats")
 
     return {
         "total_documents": total,

@@ -47,4 +47,15 @@ async def get_current_admin(token: str = Depends(oauth2_scheme)):
     user_id = payload.get("sub")
     if not user_id:
         raise credentials_exception
-    return {"user_id": user_id}
+
+    from app.db.session import SessionLocal
+    from app.db.models.user import User
+
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.username == user_id).first()
+        if not user or not user.is_active:
+            raise credentials_exception
+        return {"user_id": user_id, "username": user.username}
+    finally:
+        db.close()

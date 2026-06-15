@@ -1,12 +1,12 @@
+import logging
 from typing import Dict, Any, List
 from base64 import b64decode
 from langchain_core.documents import Document
-from langchain_core.runnables import RunnableLambda, RunnablePassthrough
 from langchain_core.messages import HumanMessage
-from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import StrOutputParser
 from app.rag.models import TaskType, get_llm
 from app.rag.retriever import init_retriever
+
+logger = logging.getLogger(__name__)
 
 
 def parse_docs(docs: List[Document]) -> Dict[str, list]:
@@ -33,8 +33,7 @@ def build_prompt(kwargs: Dict[str, Any]):
         for text_element in docs_by_type["texts"]:
             context_text += text_element + "\n\n"
 
-    return ChatPromptTemplate.from_messages([
-        HumanMessage(content=[{"type": "text", "text": f"""
+    return [HumanMessage(content=[{"type": "text", "text": f"""
 Answer the question based only on the following context as source, which can include text and tables.
 If the context doesn't contain the answer, say "I don't have enough information to answer this question."
 When the question is asking to see an image or diagram,
@@ -44,21 +43,19 @@ image is attached and available in the sources view.
 Context: {context_text}
 Question: {user_question}
 """}]),
-    ])
+    ]
 
 
 async def query_rag(question: str) -> Dict[str, Any]:
     retriever = init_retriever()
     llm = get_llm(task=TaskType.Chat)
-
     vectorstore = retriever.vectorstore
+
+    docs_with_scores = []
     try:
         docs_with_scores = vectorstore.similarity_search_with_score(question, k=3)
     except Exception:
-        return {
-            "response": "No documents have been indexed yet. Upload a document first.",
-            "sources": [],
-        }
+        logger.warning("Vector search failed (no documents indexed yet)")
 
     if not docs_with_scores:
         return {
@@ -66,23 +63,17 @@ async def query_rag(question: str) -> Dict[str, Any]:
             "sources": [],
         }
 
-    chain = (
-        {
-            "context": RunnableLambda(lambda q: retriever.invoke(q)) | RunnableLambda(parse_docs),
-            "question": RunnablePassthrough(),
-        }
-        | RunnableLambda(build_prompt)
-        | llm
-        | StrOutputParser()
-    )
-
-    response = await chain.ainvoke(question)
+    retrieved_docs = [doc for doc, _ in docs_with_scores]
+    parsed = parse_docs(retrieved_docs)
+    prompt = build_prompt({"context": parsed, "question": question})
+    response = await llm.ainvoke(prompt)
+    response_text = response.content if hasattr(response, 'content') else str(response)
 
     docstore = retriever.docstore
     doc_ids = [doc.metadata.get("doc_id") for doc, _ in docs_with_scores]
     originals = {}
-    if any(doc_ids):
-        valid_ids = [did for did in doc_ids if did]
+    valid_ids = [did for did in doc_ids if did]
+    if valid_ids:
         fetched = docstore.mget(valid_ids)
         for did, orig in zip(valid_ids, fetched):
             originals[did] = orig
@@ -106,6 +97,6 @@ async def query_rag(question: str) -> Dict[str, Any]:
         sources.append(source)
 
     return {
-        "response": response,
+        "response": response_text,
         "sources": sources,
     }

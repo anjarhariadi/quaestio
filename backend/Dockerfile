@@ -10,14 +10,14 @@ RUN apt-get update && apt-get install -y \
     poppler-utils \
     tesseract-ocr \
     tesseract-ocr-eng \
-    tesseract-ocr-ind \
     libmagic-dev \
     gcc \
+    && apt-get remove -y gcc libmagic-dev && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy project files and sync dependencies with uv
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen
+RUN uv sync --frozen --no-dev
 
 COPY . .
 

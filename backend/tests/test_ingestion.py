@@ -1,5 +1,4 @@
 import pytest
-from pathlib import Path
 
 
 def test_ingest_document_unsupported_type():
@@ -10,5 +9,5 @@ def test_ingest_document_unsupported_type():
 
 def test_ingest_document_file_not_found():
     from app.rag.ingestion import ingest_document
-    with pytest.raises(Exception):
+    with pytest.raises(FileNotFoundError):
         ingest_document("/nonexistent/file.pdf")

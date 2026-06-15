@@ -56,6 +56,6 @@ def ingest_document(file_path: str) -> Dict[str, Any]:
     return {
         "texts": texts,
         "tables": tables,
-        "images": [img for img in images],
+        "images": images,
         "source": path.name,
     }

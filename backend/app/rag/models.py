@@ -1,13 +1,14 @@
+from functools import lru_cache
 from langchain_ollama import ChatOllama
 from app.core.config import get_settings
-from app.rag.embeddings import get_embeddings  # noqa: F401
 from enum import Enum
 
 class TaskType(Enum):
     Chat = 1
     Summarize = 2
 
-def get_llm(task: TaskType = TaskType.Chat, temperature: float= 0):
+@lru_cache(maxsize=2)
+def get_llm(task: TaskType = TaskType.Chat, temperature: float = 0):
     settings = get_settings()
     match task:
         case TaskType.Chat:
