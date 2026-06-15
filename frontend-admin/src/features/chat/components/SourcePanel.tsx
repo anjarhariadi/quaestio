@@ -1,30 +1,27 @@
-import type { SourceType } from "@/features/chat/schema/chat"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
+import type { SourceType } from "@/features/chat/schema/chat";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 
 interface SourcePanelProps {
-  sources: SourceType[]
+  sources: SourceType[];
 }
 
 export function SourcePanel({ sources }: SourcePanelProps) {
   if (sources.length === 0) {
-    return null
+    return null;
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className=" space-y-2 p-1">
       <h3 className="text-sm font-semibold">Sources</h3>
       {sources.map((source, i) => (
         <Card key={i}>
           <CardHeader className="p-3 pb-1">
-            <CardTitle className="flex items-center gap-2 text-xs font-medium">
+            <CardTitle className="flex items-center gap-2 text-xs font-medium overflow-auto">
               <span className="truncate">{source.document}</span>
               <Badge variant="outline" className="text-[10px]">
                 {source.type}
               </Badge>
-              <span className="ml-auto text-muted-foreground">
-                {(source.score * 100).toFixed(0)}%
-              </span>
             </CardTitle>
           </CardHeader>
           <CardContent className="p-3 pt-0">
@@ -47,5 +44,5 @@ export function SourcePanel({ sources }: SourcePanelProps) {
         </Card>
       ))}
     </div>
-  )
+  );
 }
